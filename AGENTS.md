@@ -41,7 +41,7 @@ The platform consists of three main components:
 ├── locale/             # Translation files for 20+ languages
 ├── objects/            # Core PHP classes + JSON API endpoints
 │   ├── *.php           # Domain objects: Video, User, Category, Channel, etc.
-│   └── *.json.php      # ~1,959 REST API endpoints
+│   └── *.json.php      # ~81 REST API endpoint files
 ├── plugin/             # 80+ optional plugins (payments, live, social login, AI…)
 │   └── AVideoPlugin.php # Plugin loader / hook dispatcher
 ├── storage/            # Runtime data storage directory
@@ -73,13 +73,19 @@ cp env.example .env          # Copy and customize as needed
 docker-compose up -d         # Start all containers
 ```
 
-Services started:
+Services started by `docker-compose up -d`:
 | URL | Service |
 |-----|---------|
 | `http://localhost` or `https://localhost:443` | AVideo application |
-| `http://localhost:8081` | phpMyAdmin (main DB) |
-| `http://localhost:8082` | phpMyAdmin (encoder DB) |
 | `rtmp://localhost:1935` | RTMP live ingest |
+
+> **phpMyAdmin** is defined in a separate file (`docker-compose-phpmyadmin.yml`). To start
+> it alongside the main stack, run:
+> ```bash
+> docker-compose -f docker-compose.yml -f docker-compose-phpmyadmin.yml up -d
+> ```
+> phpMyAdmin will then be available at `http://localhost:8081` (main DB) and
+> `http://localhost:8082` (encoder DB).
 
 ### Option B – Manual (Ubuntu 20.04 / 22.04 / 24.04)
 
@@ -120,9 +126,9 @@ npm install
 
 Only PHP is linted in CI. There is no JavaScript linter configured.
 
-**PHP syntax lint (mirrors CI):**
+**PHP syntax lint (mirrors CI – lints `index.php` plus key project directories):**
 ```bash
-find admin feed install locale objects view \( -name "*.php" -o -name "*.phtml" \) | xargs php -l
+php -l index.php && find admin feed install locale objects view \( -name "*.php" -o -name "*.phtml" \) | xargs php -l
 ```
 
 **Validate `composer.json`:**
@@ -187,10 +193,10 @@ composer run test:coverage
 |----------|---------|-------------|
 | `validate.yml` | Every push & PR | PHP lint + `composer validate` on PHP 8.1/8.2/8.3 |
 | `tests.yml` | Push/PR to `master`, `main`, `develop` | PHPUnit Security (critical) + Unit tests on PHP 8.1/8.2/8.3; uploads coverage to Codecov on PHP 8.3 |
-| `docker-image.yml` | Push to `master` | Builds and pushes Docker image to DockerHub (multi-platform) |
-| `codeql.yaml` | Schedule + push | CodeQL security analysis |
+| `docker-image.yml` | Push/PR to `master` | Builds and pushes Docker image to DockerHub (multi-platform) |
+| `codeql.yaml` | Push & PR | CodeQL security analysis |
 | `depsreview.yaml` | PR | Dependency review |
-| `dependabotautomerge.yml` | Dependabot PRs | Auto-merges minor/patch Dependabot updates |
+| `dependabotautomerge.yml` | Dependabot PRs | Auto-merges all Dependabot PRs (major, minor, and patch updates) |
 | `stale.yml` | Schedule | Marks/closes stale issues and PRs |
 
 ---
@@ -203,10 +209,12 @@ Create `/objects/<name>.json.php`. Follow the pattern of existing endpoints: aut
 
 ### Adding a plugin
 
-Use the scaffold generator:
-```bash
-php CreatePlugin/index.php
+Use the scaffold generator by navigating in your browser (while logged in as an admin) to:
+
 ```
+http://your-server/CreatePlugin/
+```
+
 This creates a new directory under `/plugin/<PluginName>/` with the required PHP class that extends `AVideoPlugin` and implements the relevant hook methods (e.g., `getHeadCode`, `onNewVideo`, `afterNewVideo`).
 
 ### Database migrations
@@ -218,9 +226,11 @@ Add a new SQL file in `/updatedb/` following the naming convention `updateDb.v<v
 ## Known Gotchas / Errors Encountered
 
 1. **PayPal SDK PHP 8 incompatibility** – The `paypal/rest-api-sdk-php` library uses
-   `sizeof($v) <= 0 && is_array($v)` which is invalid in PHP 8. The `composer.json`
-   post-install script automatically patches this with `sed`. Do not remove or alter the
-   `apply-patches` script.
+   `sizeof($v) <= 0 && is_array($v)`, which is valid syntax but can trigger a `TypeError`
+   in PHP 8 when `$v` is not an array or `Countable` because `sizeof()` is evaluated
+   before the `is_array()` guard. The `composer.json` post-install script automatically
+   patches this with `sed` (reordering to `is_array($v) && sizeof($v) <= 0`). Do not
+   remove or alter the `apply-patches` script.
 
 2. **`videos/configuration.php` missing in test environments** – The test bootstrap
    (`tests/bootstrap.php`) defines mock constants and classes so that tests can run
@@ -260,8 +270,8 @@ Add a new SQL file in `/updatedb/` following the naming convention `updateDb.v<v
 ## Useful Commands Reference
 
 ```bash
-# Validate PHP syntax (entire project)
-find admin feed install locale objects view \( -name "*.php" -o -name "*.phtml" \) | xargs php -l
+# Validate PHP syntax (mirrors CI – lints index.php plus key project directories)
+php -l index.php && find admin feed install locale objects view \( -name "*.php" -o -name "*.phtml" \) | xargs php -l
 
 # Install PHP dependencies (with vendor patch)
 composer install
