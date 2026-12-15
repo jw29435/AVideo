@@ -314,6 +314,8 @@ if (!empty($isLiveLink)) {
     echo AVideoPlugin::afterVideoJS();
     ?>
     <script>
+        // The page that embeds this preview turns the sound on itself (Gallery BigVideoLive).
+        var avideoDisableUnmuteOverlay = true;
         <?php
         if (!empty($objectToReturnToParentIframe->videos_id)) {
             echo "var mediaId = {$objectToReturnToParentIframe->videos_id};";
