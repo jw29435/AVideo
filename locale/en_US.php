@@ -3723,6 +3723,7 @@ $t['Tumblr URL'] = 'Tumblr URL';
 $t['Turn off preview'] = 'Turn off preview';
 $t['Turn on the plans this video is sold with. Each switch is saved right away.'] = 'Turn on the plans this video is sold with. Each switch is saved right away.';
 $t['Turn on the split'] = 'Turn on the split';
+$t['Turn sound on'] = 'Turn sound on';
 $t['TV'] = 'TV';
 $t['TV & Film'] = 'TV & Film';
 $t['TV Guide'] = 'TV Guide';

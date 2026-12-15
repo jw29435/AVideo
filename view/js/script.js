@@ -818,6 +818,10 @@ function playerPlay(currentTime) {
                     });
                     //console.log("playerPlay: Autoplay started", currentTime);
                     userIsControling = true;
+                    if (autoplayMutedByBrowser && !player.paused() && player.muted()) {
+                        // A later muted retry got playback going: offer the sound now.
+                        showUnmutePopup();
+                    }
                     if (player.paused()) {
                         //console.log("The video still paused, trying to mute and play");
                         if (promisePlaytry <= 10) {
@@ -851,6 +855,7 @@ function playerPlay(currentTime) {
                     } else {
                         if (!player.isAudio() && !player.muted()) {
                             console.debug('[playerPlay] immediate muted fallback');
+                            autoplayMutedByBrowser = true;
                             player.muted(true);
                             var mutedPlayPromise = player.play();
                             if (mutedPlayPromise !== undefined) {
@@ -858,7 +863,7 @@ function playerPlay(currentTime) {
                                     // Unmuting without a gesture can make the browser pause autoplay.
                                     console.debug('[playerPlay] muted fallback resolved');
                                     setTimeout(function () {
-                                        if (player.muted() && !inIframe()) {
+                                        if (player.muted()) {
                                             console.debug('[playerPlay] showing unmute popup');
                                             showUnmutePopup();
                                         }
@@ -902,44 +907,107 @@ function playerPlay(currentTime) {
     }
 }
 
+var autoplayMutedByBrowser = false;
+
+/*
+ * Browsers only allow sound after the viewer clicked, tapped or pressed a key on the page, so
+ * autoplay often has to start muted. Instead of a dialog, put one large "Turn sound on" button
+ * over the player, and turn the sound on at the first click or tap anywhere on the page.
+ */
 function showUnmutePopup() {
-    if (inIframe()) {
+    if (typeof player === 'undefined' || !player || !player.muted()) {
+        return false;
+    }
+    if (typeof avideoDisableUnmuteOverlay !== 'undefined' && avideoDisableUnmuteOverlay) {
+        return false;
+    }
+    addUnmuteOverlayStyle();
+    var $player = $(player.el());
+    if (!$player.children('.avideo-unmute-overlay').length) {
+        var label = __('Turn sound on');
+        var $overlay = $('<button type="button" class="avideo-unmute-overlay"></button>');
+        $overlay.append('<span class="avideo-unmute-overlay-icon" aria-hidden="true"><i class="fas fa-volume-up"></i></span>');
+        $overlay.append($('<span class="avideo-unmute-overlay-text"></span>').html(label));
+        $overlay.on('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            unmuteFromUserGesture();
+        });
+        $player.append($overlay);
+    }
+    $(document).off('.avideoUnmute').on('click.avideoUnmute touchend.avideoUnmute', onUnmuteGesture);
+    player.off('volumechange', hideUnmuteOverlayIfUnmuted);
+    player.on('volumechange', hideUnmuteOverlayIfUnmuted);
+    return true;
+}
+
+function onUnmuteGesture(event) {
+    // The player's own mute button toggles the sound itself; unmuting here too would toggle it back off.
+    if ($(event.target).closest('.vjs-mute-control, .vjs-volume-panel').length) {
         return;
     }
-    var donotShowUnmuteAgain = Cookies.get('donotShowUnmuteAgain');
-    if (!donotShowUnmuteAgain) {
-        var span = document.createElement("span");
-        span.innerHTML = "<b>Would</b> you like to unmute it?<div id='allowAutoplay' style='max-height: 100px; overflow-y: scroll;'></div>";
-        swal({
-            title: "Your Media is Muted",
-            icon: "warning",
-            content: span,
-            dangerMode: true,
-            buttons: {
-                cancel: "Cancel",
-                unmute: true,
-                donotShowUnmuteAgain: {
-                    text: "Don't show again",
-                    value: "donotShowUnmuteAgain",
-                    className: "btn-danger",
-                },
-            }
-        }).then(function (value) {
-            switch (value) {
-                case "unmute":
-                    player.muted(false);
-                    break;
-                case "donotShowUnmuteAgain":
-                    Cookies.set('donotShowUnmuteAgain', true, avideoCookieOptions(365));
-                    break;
-            }
-        });
+    // A touch that ends a scroll does not count as a gesture, and unmuting then makes the browser pause the video.
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+        return;
     }
-    showMuteTooltip();
-    setTimeout(function () {
-        $("#allowAutoplay").load(webSiteRootURL + "plugin/PlayerSkins/allowAutoplay/");
-        player.userActive(true);
-    }, 500);
+    unmuteFromUserGesture();
+}
+
+function unmuteFromUserGesture() {
+    hideUnmuteOverlay();
+    if (typeof player === 'undefined' || !player) {
+        return false;
+    }
+    var wasPlaying = !player.paused();
+    player.muted(false);
+    if (!player.volume()) {
+        player.volume(1);
+    }
+    Cookies.set('muted', false, avideoCookieOptions(365));
+    if (wasPlaying && player.paused()) {
+        var promise = player.play();
+        if (promise !== undefined && typeof promise.catch === 'function') {
+            promise.catch(function () {
+            });
+        }
+    }
+    return true;
+}
+
+function hideUnmuteOverlayIfUnmuted() {
+    if (typeof player !== 'undefined' && player && !player.muted()) {
+        hideUnmuteOverlay();
+    }
+}
+
+function hideUnmuteOverlay() {
+    autoplayMutedByBrowser = false;
+    $(document).off('.avideoUnmute');
+    $('.avideo-unmute-overlay').remove();
+    if (typeof player !== 'undefined' && player && typeof player.off === 'function') {
+        player.off('volumechange', hideUnmuteOverlayIfUnmuted);
+    }
+}
+
+function addUnmuteOverlayStyle() {
+    if (document.getElementById('avideoUnmuteOverlayStyle')) {
+        return;
+    }
+    var style = document.createElement('style');
+    style.id = 'avideoUnmuteOverlayStyle';
+    style.textContent = '.video-js button.avideo-unmute-overlay{position:absolute;top:0;right:0;bottom:0;left:0;z-index:1200;'
+        + 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4em;'
+        + 'width:100%;height:100%;margin:0;padding:1em;border:0;border-radius:0;'
+        + 'background:rgba(0,0,0,.45);color:#fff;cursor:pointer;font-family:inherit;'
+        + 'font-size:clamp(18px,4vw,34px);font-weight:700;line-height:1.2;text-shadow:0 1px 3px rgba(0,0,0,.8);}'
+        + '.video-js .avideo-unmute-overlay-icon{display:flex;align-items:center;justify-content:center;'
+        + 'width:2.4em;height:2.4em;border-radius:50%;background:#fff;color:#111;text-shadow:none;'
+        + 'box-shadow:0 0 0 .15em rgba(255,255,255,.35);animation:avideoUnmutePulse 1.6s ease-in-out infinite;}'
+        + '.video-js .avideo-unmute-overlay-text{padding:.25em .7em;border-radius:.35em;background:rgba(0,0,0,.75);}'
+        + '.video-js button.avideo-unmute-overlay:focus-visible{outline:4px solid #fff;outline-offset:-8px;}'
+        + '@keyframes avideoUnmutePulse{0%,100%{transform:scale(1);}50%{transform:scale(1.08);}}'
+        + '@media (prefers-reduced-motion:reduce){.video-js .avideo-unmute-overlay-icon{animation:none;}}';
+    document.head.appendChild(style);
 }
 
 function tryToPlay(currentTime) {
@@ -983,40 +1051,6 @@ function playMuted(currentTime) {
     playerPlayTimeout = setTimeout(function () {
         playerPlay(currentTime);
     }, 200);
-}
-
-async function showMuteTooltip() {
-    if ($("#mainVideo .vjs-volume-panel").length) {
-        if (!$("#mainVideo .vjs-volume-panel").is(":visible")) {
-            setTimeout(function () {
-                showMuteTooltip();
-            }, 500);
-            return false;
-        }
-        $("#mainVideo .vjs-volume-panel").attr("data-toggle", "tooltip");
-        $("#mainVideo .vjs-volume-panel").attr("data-placement", "top");
-        $("#mainVideo .vjs-volume-panel").attr("title", "Click to activate the sound");
-        $('#mainVideo .vjs-volume-panel[data-toggle="tooltip"]').tooltip({ container: '.vjs-control-bar', html: true });
-        $('#mainVideo .vjs-volume-panel[data-toggle="tooltip"]').tooltip('show');
-        $("#mainVideo .vjs-volume-panel").click(function () {
-            //console.log("remove unmute tooltip");
-            $('#mainVideo .vjs-volume-panel[data-toggle="tooltip"]').tooltip('hide');
-            $("#mainVideo .vjs-volume-panel").removeAttr("data-toggle");
-            $("#mainVideo .vjs-volume-panel").removeAttr("data-placement");
-            $("#mainVideo .vjs-volume-panel").removeAttr("title");
-            $("#mainVideo .vjs-volume-panel").removeData('tooltip').unbind().next('div.tooltip').remove();
-        });
-    }
-    player.userActive(true);
-    setTimeout(function () {
-        player.userActive(true);
-    }, 1000);
-    setTimeout(function () {
-        player.userActive(true);
-    }, 1500);
-    setTimeout(function () {
-        $('#mainVideo .vjs-volume-panel[data-toggle="tooltip"]').tooltip('hide');
-    }, 5000);
 }
 
 function playVideoSegment(startTime, endTime) {

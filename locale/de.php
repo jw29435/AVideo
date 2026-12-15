@@ -3718,6 +3718,7 @@ $t['Tumblr URL'] = 'Tumblr-URL';
 $t['Turn off preview'] = 'Vorschau ausschalten';
 $t['Turn on the plans this video is sold with. Each switch is saved right away.'] = 'Aktiviere die Pläne, mit denen dieses Video verkauft wird. Jeder Schalter wird sofort gespeichert.';
 $t['Turn on the split'] = 'Teilung aktivieren';
+$t['Turn sound on'] = 'Ton einschalten';
 $t['TV'] = 'TV';
 $t['TV & Film'] = 'TV & Film';
 $t['TV Guide'] = 'TV-Programm';

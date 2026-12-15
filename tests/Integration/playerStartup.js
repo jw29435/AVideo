@@ -75,6 +75,7 @@ async function testPlayback(blockSound) {
     assert.strictEqual(plays, blockSound ? 2 : 1);
     assert.deepStrictEqual(muteChanges, blockSound ? [true] : [], 'Do not unmute the fallback without a gesture');
     assert.strictEqual(Boolean(context.popup), blockSound);
+    assert.strictEqual(context.autoplayMutedByBrowser, blockSound, 'Remember that the browser, not the viewer, muted it');
 }
 
 function testStartupTime(functionName, endMarker) {

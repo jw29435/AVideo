@@ -3723,6 +3723,7 @@ $t['Tumblr URL'] = 'URL تامبلر';
 $t['Turn off preview'] = 'خاموش کردن پیش‌نمایش';
 $t['Turn on the plans this video is sold with. Each switch is saved right away.'] = 'طرح‌هایی را که این ویدیو با آن‌ها فروخته می‌شود روشن کنید. هر کلید بلافاصله ذخیره می‌شود.';
 $t['Turn on the split'] = 'روشن کردن تقسیم';
+$t['Turn sound on'] = 'روشن کردن صدا';
 $t['TV'] = 'تلویزیون';
 $t['TV & Film'] = 'تلویزیون و فیلم';
 $t['TV Guide'] = 'راهنمای برنامه‌های تلویزیون';
